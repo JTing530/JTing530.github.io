@@ -44,6 +44,7 @@ async function init() {
     document.getElementById('sudoku-week-display').innerText = weekNumber;
 
     createWordleBoard();
+    createKeyboard();
     await loadExternalDictionary();
     
     generateSudokuBoard(weekNumber);
@@ -96,6 +97,41 @@ function createWordleBoard() {
         }
         board.appendChild(row);
     }
+}
+
+function createKeyboard() {
+    const keyboard = document.getElementById('keyboard');
+    keyboard.innerHTML = ''; 
+    const layout = [
+        ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+        ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+        ['Enter', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', 'Backspace']
+    ];
+
+    layout.forEach(row => {
+        const rowDiv = document.createElement('div');
+        rowDiv.classList.add('keyboard-row');
+        row.forEach(key => {
+            const button = document.createElement('button');
+            button.classList.add('key');
+            button.setAttribute('id', `key-${key}`);
+            button.innerText = key === 'Backspace' ? '⌫' : key;
+            
+            if (key === 'Enter' || key === 'Backspace') {
+                button.classList.add('wide');
+            }
+            
+            // Map clicks to existing wordle logic functions
+            button.onclick = () => {
+                if (gameOver || isChecking) return;
+                if (key === 'Enter') submitGuess();
+                else if (key === 'Backspace') deleteLetter();
+                else addLetter(key);
+            };
+            rowDiv.appendChild(button);
+        });
+        keyboard.appendChild(rowDiv);
+    });
 }
 
 function handleWordleKeyPress(e) {
@@ -203,9 +239,27 @@ function checkGuess(guess) {
     }
 
     for (let i = 0; i < 5; i++) {
+        // Update the Board Tile
         const tile = document.getElementById(`tile-${currentRow}-${i}`);
         tile.classList.add(tileColors[i]);
         tile.classList.remove('active');
+
+        // Update the Onscreen Keyboard Key
+        const letter = guessLetters[i];
+        const keyButton = document.getElementById(`key-${letter}`);
+        
+        if (keyButton) {
+            // Apply new colors only if they are an "upgrade"
+            if (tileColors[i] === 'correct') {
+                keyButton.classList.remove('present', 'absent');
+                keyButton.classList.add('correct');
+            } else if (tileColors[i] === 'present' && !keyButton.classList.contains('correct')) {
+                keyButton.classList.remove('absent');
+                keyButton.classList.add('present');
+            } else if (tileColors[i] === 'absent' && !keyButton.classList.contains('correct') && !keyButton.classList.contains('present')) {
+                keyButton.classList.add('absent');
+            }
+        }
     }
 
     if (guess === targetWord) {

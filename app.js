@@ -171,9 +171,8 @@ async function submitGuess() {
     }
     
     const guess = boardState[currentRow].join('');
-    isChecking = true; // Lock keyboard while validating
+    isChecking = true; 
     
-    // 1. Check local dictionary first (Instant)
     if (validWords.size > 100) {
         if (!validWords.has(guess)) {
             showMessage("Not in word list");
@@ -184,14 +183,12 @@ async function submitGuess() {
         checkGuess(guess);
         isChecking = false;
     } 
-    // 2. If the local dictionary was blocked, use a live API to check the word
     else {
         showMessage("Checking...");
         try {
             const response = await fetch(`https://api.datamuse.com/words?sp=${guess}&max=1`);
             const data = await response.json();
             
-            // If the API returns no match, reject it
             if (data.length === 0 || data[0].word.toUpperCase() !== guess) {
                 showMessage("Not in word list");
                 shakeRow();
@@ -203,7 +200,6 @@ async function submitGuess() {
             checkGuess(guess);
             isChecking = false;
         } catch (error) {
-            // If offline, let it pass to avoid breaking the game
             checkGuess(guess);
             isChecking = false;
         }
@@ -213,7 +209,7 @@ async function submitGuess() {
 function shakeRow() {
     const row = document.getElementById(`row-${currentRow}`);
     row.classList.remove('shake');
-    void row.offsetWidth; // Trigger reflow to restart animation
+    void row.offsetWidth; 
     row.classList.add('shake');
 }
 
@@ -239,17 +235,14 @@ function checkGuess(guess) {
     }
 
     for (let i = 0; i < 5; i++) {
-        // Update the Board Tile
         const tile = document.getElementById(`tile-${currentRow}-${i}`);
         tile.classList.add(tileColors[i]);
         tile.classList.remove('active');
 
-        // Update the Onscreen Keyboard Key
         const letter = guessLetters[i];
         const keyButton = document.getElementById(`key-${letter}`);
         
         if (keyButton) {
-            // Apply new colors only if they are an "upgrade"
             if (tileColors[i] === 'correct') {
                 keyButton.classList.remove('present', 'absent');
                 keyButton.classList.add('correct');
@@ -295,6 +288,44 @@ function mulberry32(a) {
     }
 }
 
+// Backtracking solver to check for unique solutions
+function countSolutions(board) {
+    let count = 0;
+
+    function isValid(r, c, num) {
+        for (let i = 0; i < 9; i++) {
+            if (board[r][i] === num) return false;
+            if (board[i][c] === num) return false;
+            let boxR = 3 * Math.floor(r / 3) + Math.floor(i / 3);
+            let boxC = 3 * Math.floor(c / 3) + i % 3;
+            if (board[boxR][boxC] === num) return false;
+        }
+        return true;
+    }
+
+    function solve() {
+        for (let r = 0; r < 9; r++) {
+            for (let c = 0; c < 9; c++) {
+                if (board[r][c] === 0) {
+                    for (let num = 1; num <= 9; num++) {
+                        if (isValid(r, c, num)) {
+                            board[r][c] = num;
+                            solve();
+                            board[r][c] = 0; // backtrack
+                            if (count > 1) return; // early exit if not unique
+                        }
+                    }
+                    return; 
+                }
+            }
+        }
+        count++; 
+    }
+
+    solve();
+    return count;
+}
+
 function generateSudokuBoard(seed) {
     const rng = mulberry32(seed);
     
@@ -310,6 +341,7 @@ function generateSudokuBoard(seed) {
         [9,7,8,3,1,2,6,4,5]
     ];
 
+    // Shuffle Numbers
     let nums = [1,2,3,4,5,6,7,8,9];
     for (let i = nums.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
@@ -321,6 +353,7 @@ function generateSudokuBoard(seed) {
         }
     }
 
+    // Shuffle Rows in Bands
     for(let band = 0; band < 3; band++) {
         for(let i = 0; i < 3; i++) {
             let j = Math.floor(rng() * 3);
@@ -330,6 +363,7 @@ function generateSudokuBoard(seed) {
         }
     }
 
+    // Shuffle Columns in Bands
     for(let band = 0; band < 3; band++) {
         for(let i = 0; i < 3; i++) {
             let j = Math.floor(rng() * 3);
@@ -344,16 +378,29 @@ function generateSudokuBoard(seed) {
     sudokuSolution = JSON.parse(JSON.stringify(board));
     sudokuPuzzle = JSON.parse(JSON.stringify(board));
 
+    // Shuffle positions to randomly pick cells to remove
     let positions = Array.from({length: 81}, (_, i) => i);
     for(let i = positions.length - 1; i > 0; i--) {
         let j = Math.floor(rng() * (i + 1));
         [positions[i], positions[j]] = [positions[j], positions[i]];
     }
     
-    for(let i = 0; i < 45; i++) {
+    // Safely remove cells while ensuring a unique solution
+    let cellsRemoved = 0;
+    for(let i = 0; i < 81; i++) {
         let r = Math.floor(positions[i]/9);
         let c = positions[i]%9;
+        
+        let backupValue = sudokuPuzzle[r][c];
         sudokuPuzzle[r][c] = 0;
+        
+        // If removing this cell makes the puzzle have multiple solutions, put it back
+        if (countSolutions(sudokuPuzzle) !== 1) {
+            sudokuPuzzle[r][c] = backupValue;
+        } else {
+            cellsRemoved++;
+            if (cellsRemoved >= 45) break; // Reached the target difficulty
+        }
     }
 
     currentSudokuState = JSON.parse(JSON.stringify(sudokuPuzzle));

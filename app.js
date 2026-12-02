@@ -1,5 +1,5 @@
 // Game Variables - Reset on load for safe hot-reloading
-const START_DATE = new Date('2026-11-18T00:00:00');
+const START_DATE = new Date('2026-11-29T00:00:00');
 let weekNumber = 1;
 
 // Wordle Variables

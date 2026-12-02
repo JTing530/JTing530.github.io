@@ -49,6 +49,7 @@ async function init() {
     
     generateSudokuBoard(weekNumber);
     createSudokuBoard();
+    createSudokuKeyboard();
 
     // Prevent duplicate event listeners if the script reloads
     if (window.appGameListener) {
@@ -424,6 +425,41 @@ function createSudokuBoard() {
             board.appendChild(cell);
         }
     }
+}
+
+function createSudokuKeyboard() {
+    const keyboard = document.getElementById('sudoku-keyboard');
+    keyboard.innerHTML = ''; 
+    
+    // 2-row layout: 1-5 on top, 6-9 + Backspace on bottom
+    const layout = [
+        ['1', '2', '3', '4', '5'],
+        ['6', '7', '8', '9', 'Backspace']
+    ];
+
+    layout.forEach(row => {
+        const rowDiv = document.createElement('div');
+        rowDiv.classList.add('keyboard-row');
+        
+        row.forEach(key => {
+            const button = document.createElement('button');
+            button.classList.add('key');
+            button.setAttribute('id', `sudoku-key-${key}`);
+            button.innerText = key === 'Backspace' ? '⌫' : key;
+            
+            if (key === 'Backspace') {
+                button.classList.add('wide');
+            }
+            
+            // Send the key value to the existing keystroke handler
+            button.onclick = () => {
+                handleSudokuKeyPress({ key: key });
+            };
+            
+            rowDiv.appendChild(button);
+        });
+        keyboard.appendChild(rowDiv);
+    });
 }
 
 function selectSudokuCell(r, c) {

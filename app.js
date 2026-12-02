@@ -29,8 +29,24 @@ function setupTabs() {
             const tabId = e.target.getAttribute('data-tab');
             document.getElementById(tabId).classList.add('active');
             e.target.classList.add('active');
+
+            try {
+                localStorage.setItem('weeklyGames_activeTab', tabId);
+            } catch (err) {}
         });
     });
+
+    // Restore last active tab
+    try {
+        const savedTab = localStorage.getItem('weeklyGames_activeTab');
+        if (savedTab && document.getElementById(savedTab)) {
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.tab-button').forEach(b => b.classList.remove('active'));
+            document.getElementById(savedTab).classList.add('active');
+            const activeBtn = document.querySelector(`.tab-button[data-tab="${savedTab}"]`);
+            if (activeBtn) activeBtn.classList.add('active');
+        }
+    } catch (err) {}
 }
 
 async function init() {
@@ -46,10 +62,12 @@ async function init() {
     createWordleBoard();
     createKeyboard();
     await loadExternalDictionary();
+    loadWordleProgress();
     
     generateSudokuBoard(weekNumber);
     createSudokuBoard();
     createSudokuKeyboard();
+    loadSudokuProgress();
 
     // Prevent duplicate event listeners if the script reloads
     if (window.appGameListener) {
@@ -58,6 +76,71 @@ async function init() {
     window.appGameListener = handleKeyPress;
     document.addEventListener('keydown', window.appGameListener);
 }
+
+// --- WORDLE SAVE / LOAD ---
+
+function saveWordleProgress() {
+    try {
+        const state = {
+            weekNumber,
+            targetWord,
+            boardState,
+            currentRow,
+            currentTile,
+            gameOver
+        };
+        localStorage.setItem('weeklyGames_wordle', JSON.stringify(state));
+    } catch (e) {
+        console.warn("Unable to save Wordle progress:", e);
+    }
+}
+
+function loadWordleProgress() {
+    try {
+        const raw = localStorage.getItem('weeklyGames_wordle');
+        if (!raw) return;
+
+        const data = JSON.parse(raw);
+        if (!data || data.weekNumber !== weekNumber) return;
+
+        if (data.targetWord) {
+            targetWord = data.targetWord;
+        }
+        boardState = data.boardState || Array(6).fill().map(() => Array(5).fill(''));
+        currentRow = data.currentRow || 0;
+        currentTile = data.currentTile || 0;
+        gameOver = Boolean(data.gameOver);
+
+        // Restore completed rows and keyboard colors
+        const completedRows = gameOver ? currentRow + 1 : currentRow;
+        for (let r = 0; r < completedRows; r++) {
+            const guess = boardState[r].join('');
+            if (guess.length === 5) {
+                applyWordleRowColors(r, guess);
+            }
+        }
+
+        // Restore in-progress row or end-of-game message
+        if (!gameOver && currentRow < 6) {
+            for (let c = 0; c < currentTile; c++) {
+                const tile = document.getElementById(`tile-${currentRow}-${c}`);
+                tile.innerText = boardState[currentRow][c];
+                tile.classList.add('active');
+            }
+        } else if (gameOver) {
+            const lastGuess = boardState[currentRow].join('');
+            if (lastGuess === targetWord) {
+                document.getElementById('message').innerText = "You got it!";
+            } else {
+                document.getElementById('message').innerText = `Game Over. The word was ${targetWord}`;
+            }
+        }
+    } catch (e) {
+        console.warn("Unable to load Wordle progress:", e);
+    }
+}
+
+// --- WORDLE LOGIC ---
 
 async function loadExternalDictionary() {
     try {
@@ -149,6 +232,7 @@ function addLetter(letter) {
         tile.classList.add('active');
         boardState[currentRow][currentTile] = letter;
         currentTile++;
+        saveWordleProgress();
     }
 }
 
@@ -159,6 +243,7 @@ function deleteLetter() {
         tile.innerText = '';
         tile.classList.remove('active');
         boardState[currentRow][currentTile] = '';
+        saveWordleProgress();
     }
 }
 
@@ -214,7 +299,7 @@ function shakeRow() {
     row.classList.add('shake');
 }
 
-function checkGuess(guess) {
+function applyWordleRowColors(rowIdx, guess) {
     let targetLetters = targetWord.split('');
     let guessLetters = guess.split('');
     let tileColors = Array(5).fill('absent');
@@ -236,7 +321,8 @@ function checkGuess(guess) {
     }
 
     for (let i = 0; i < 5; i++) {
-        const tile = document.getElementById(`tile-${currentRow}-${i}`);
+        const tile = document.getElementById(`tile-${rowIdx}-${i}`);
+        tile.innerText = guessLetters[i];
         tile.classList.add(tileColors[i]);
         tile.classList.remove('active');
 
@@ -255,6 +341,10 @@ function checkGuess(guess) {
             }
         }
     }
+}
+
+function checkGuess(guess) {
+    applyWordleRowColors(currentRow, guess);
 
     if (guess === targetWord) {
         showMessage("You got it!");
@@ -266,6 +356,8 @@ function checkGuess(guess) {
         currentRow++;
         currentTile = 0;
     }
+
+    saveWordleProgress();
 }
 
 function showMessage(msg) {
@@ -276,6 +368,53 @@ function showMessage(msg) {
             msgDiv.innerText = ''; 
         }
     }, 2000);
+}
+
+// --- SUDOKU SAVE / LOAD ---
+
+function saveSudokuProgress() {
+    try {
+        const state = {
+            weekNumber,
+            currentSudokuState,
+            sudokuGameOver
+        };
+        localStorage.setItem('weeklyGames_sudoku', JSON.stringify(state));
+    } catch (e) {
+        console.warn("Unable to save Sudoku progress:", e);
+    }
+}
+
+function loadSudokuProgress() {
+    try {
+        const raw = localStorage.getItem('weeklyGames_sudoku');
+        if (!raw) return;
+
+        const data = JSON.parse(raw);
+        if (!data || data.weekNumber !== weekNumber) return;
+
+        if (Array.isArray(data.currentSudokuState) && data.currentSudokuState.length === 9) {
+            currentSudokuState = data.currentSudokuState;
+        }
+        sudokuGameOver = Boolean(data.sudokuGameOver);
+
+        for (let r = 0; r < 9; r++) {
+            for (let c = 0; c < 9; c++) {
+                if (sudokuPuzzle[r][c] === 0 && currentSudokuState[r][c] !== 0) {
+                    const cell = document.getElementById(`sudoku-${r}-${c}`);
+                    cell.innerText = currentSudokuState[r][c];
+                }
+            }
+        }
+
+        if (sudokuGameOver) {
+            document.getElementById('sudoku-message').innerText = "Congratulations! You solved it!";
+        } else {
+            checkSudokuWin();
+        }
+    } catch (e) {
+        console.warn("Unable to load Sudoku progress:", e);
+    }
 }
 
 // --- SUDOKU LOGIC ---
@@ -488,6 +627,7 @@ function updateSudokuCell(r, c, val) {
     cell.classList.remove('error'); 
     
     checkSudokuWin();
+    saveSudokuProgress();
 }
 
 function checkSudokuWin() {
